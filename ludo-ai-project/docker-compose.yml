@@ -1,0 +1,81 @@
+# docker-compose.yml
+# ============================================================
+# Full-stack deployment:
+#   backend  → FastAPI on port 8000
+#   frontend → Nginx serving built React on port 3000
+#   db       → PostgreSQL (optional — uses SQLite by default)
+#   redis    → Redis for matchmaking cache (optional)
+# ============================================================
+
+version: "3.9"
+
+services:
+
+  # ── FastAPI Backend ──────────────────────────────────────────
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: ludo_backend
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      - DATABASE_URL=sqlite:///./ludo.db          # switch to postgres below
+      - SECRET_KEY=${SECRET_KEY:-change_me_in_prod}
+      - DEBUG=false
+      - ALLOWED_ORIGINS=http://localhost:3000,https://your-domain.com
+    volumes:
+      - ./backend:/app                             # hot-reload in dev
+      - ludo_data:/app/data                        # persist SQLite
+    networks:
+      - ludo_net
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # ── React Frontend (Nginx) ───────────────────────────────────
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: ludo_frontend
+    restart: unless-stopped
+    ports:
+      - "3000:80"
+    depends_on:
+      - backend
+    networks:
+      - ludo_net
+
+  # ── PostgreSQL (uncomment for production) ────────────────────
+  # db:
+  #   image: postgres:16-alpine
+  #   container_name: ludo_db
+  #   restart: unless-stopped
+  #   environment:
+  #     POSTGRES_DB:       ludo_db
+  #     POSTGRES_USER:     ludo_user
+  #     POSTGRES_PASSWORD: ${DB_PASSWORD:-ludo_secret}
+  #   volumes:
+  #     - pg_data:/var/lib/postgresql/data
+  #   networks:
+  #     - ludo_net
+
+  # ── Redis (uncomment for matchmaking cache) ──────────────────
+  # redis:
+  #   image: redis:7-alpine
+  #   container_name: ludo_redis
+  #   restart: unless-stopped
+  #   networks:
+  #     - ludo_net
+
+volumes:
+  ludo_data:
+  # pg_data:
+
+networks:
+  ludo_net:
+    driver: bridge
